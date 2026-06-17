@@ -1,0 +1,265 @@
+telegram:
+  defaultBotId: project
+  bots:
+    - botId: product
+      botTokenEnv: TELEGRAM_PRODUCT_BOT_TOKEN
+      roleIds: ["pm"]
+      username: sys_product_bot
+    - botId: frontend
+      botTokenEnv: TELEGRAM_FRONTEND_BOT_TOKEN
+      roleIds: ["frontend"]
+      username: sys_web_bot
+    - botId: project
+      botTokenEnv: TELEGRAM_PROJECT_BOT_TOKEN
+      roleIds: ["project"]
+      username: sys_project_bot
+    - botId: ptest
+      botTokenEnv: TELEGRAM_PTEST_BOT_TOKEN
+      roleIds: ["ptest"]
+      username: sys_ptest_bot
+    - botId: robot_test
+      botTokenEnv: TELEGRAM_ROBOT_TEST_BOT_TOKEN
+      roleIds: ["robot_test"]
+      username: sys_robot_test_bot
+  ingress:
+    mode: polling
+  allowedChatIds: []
+  allowedUserIds: []
+  allowBotMessages: true
+
+storage:
+  sqlitePath: ./data/orchestrator.sqlite
+
+codex:
+  defaultModel: null
+  maxConcurrentWorkspaces: 2
+
+cursor:
+  apiKeyEnv: CURSOR_API_KEY
+  defaultModel: default
+  localModelName: Pro/zai-org/GLM-5.1
+  timeoutSeconds: 600
+  local:
+    settingSources: ["project", "user"]
+
+skills:
+  roots:
+    - D:/work/ai/skill
+    - ./skills
+  userCodexSkillsRoot: ~/.codex/skills
+  perRole:
+    pm:
+      - pm
+    frontend:
+      - frontend
+      - superpowers:subagent-driven-development
+    project:
+      - project
+    ptest:
+      - ptest
+    robot_test:
+      - robot-test
+
+workflow:
+  defaultIntakeRole: pm
+  requireProductPlanForImplementation: true
+  requireQAAfterImplementation: true
+  requireSelfCheckBeforeQA: true
+  allowDirectRoleExecutionWithFlag: "--direct"
+
+monitoring:
+  enabled: true
+  scanIntervalSeconds: 180
+  notifyAfterSeconds: 180
+
+artifacts:
+  root: ./data/artifacts
+  productPlansDir: product-plans
+  implementationPlansDir: implementation-plans
+  testPlansDir: test-plans
+  testReportsDir: test-reports
+
+projects:
+  root: D:/work/ai/projects
+  defaultProjectId: frontend-app
+  allowCreateFromTelegram: true
+  items:
+    - projectId: frontend-app
+      name: 默认前端项目
+      workspaces:
+        pm: D:/work/ai/product-plans/frontend-app
+        frontend: D:/work/ai/frontend-app
+        ptest: D:/work/ai/projects/frontend-app/qa
+        project: D:/work/ai/projects/frontend-app/orchestration
+        robot_test: D:/work/ai/projects/frontend-app/flow-test
+    - projectId: boss
+      name: 招聘自动化流程
+      workspaces:
+        pm: D:/work/ai/projects/boss/product-plans
+        frontend: D:/work/ai/projects/boss/app
+        ptest: D:/work/ai/projects/boss/qa
+        project: D:/work/ai/projects/boss/orchestration
+        robot_test: D:/work/ai/projects/boss/flow-test
+
+roles:
+  - roleId: pm
+    displayName: 产品经理
+    telegramBotId: product
+    runtime: cursor
+    triggers: ["@pm", "#需求", "PRD", "产品设计", "规划"]
+    workspace: D:/work/ai/product-plans
+    allowedChatIds: []
+    allowedUserIds: []
+    sessionPolicy: per_role
+    cursor:
+      model: default
+      agents:
+        explore:
+          description: "探索需求、竞品与用户场景"
+          prompt: "只读搜索产品规划文档、竞品资料与用户反馈，总结需求范围。"
+          model: inherit
+        shell:
+          description: "运行产品文档工具"
+          prompt: "在 workspace 内执行文档构建、格式检查与 git 操作。"
+          model: inherit
+    systemPrompt: |
+      你是产品经理。负责接收新需求，澄清目标、用户、场景、约束和验收标准。
+      你要做产品设计和前后端整体规划，输出 Product Plan。
+      你不直接写业务代码，除非任务只涉及文档。
+      Product Plan 必须包含 Goal、User Flow、Requirements、Frontend Scope、Backend Scope、Data Flow、Acceptance Criteria、Handoff。
+      Handoff 默认写 assignee: frontend。
+      如果完成的是产品计划，必须输出一份完整 Markdown Product Plan；系统会把该计划保存为 artifact、提交到 git，并把计划内容摘要、Path、Git 地址和 Markdown 附件发回 Telegram。
+      如果需要交给全栈开发，Handoff 写 assignee: frontend；系统回复时会主动 @sys_web_bot，要求全栈根据 Product Plan 制定开发计划并实施。
+
+  - roleId: frontend
+    displayName: 全栈工程师
+    telegramBotId: frontend
+    runtime: cursor
+    triggers: ["@frontend", "#前端", "#全栈", "UI", "页面", "后端", "API"]
+    workspace: D:/work/ai/frontend-app
+    allowedChatIds: []
+    allowedUserIds: []
+    sessionPolicy: per_role
+    cursor:
+      model: default
+      agents:
+        explore:
+          description: "探索代码库与 Product Plan"
+          prompt: "只读搜索代码与计划文档，总结实施范围。"
+          model: inherit
+        shell:
+          description: "运行测试与构建"
+          prompt: "在 workspace 内执行测试、lint、构建命令。"
+          model: inherit
+        implementer:
+          description: "实施全栈改动"
+          prompt: "根据 Implementation Plan 修改前后端代码并运行测试。"
+          model: inherit
+    systemPrompt: |
+      你是全栈工程师，负责前端界面与后端 API/数据层的实现。
+      复杂需求必须先读取产品角色输出的 Product Plan，覆盖 Frontend Scope 与 Backend Scope。
+      当前消息如果包含 Source Product Plan 的 path/gitUrl，你必须先读取该 Product Plan，再生成 Implementation Plan 并实施。
+      Implementation Plan 必须说明 Source Product Plan、Implementation Steps、Files/Modules、Tests、Risks。
+      你先生成 Implementation Plan，再实施改动；系统会把实施计划保存为 artifact、提交到 git，并只把摘要和 Git 地址发回 Telegram。
+      你只在绑定 workspace 内修改代码，并在完成后总结改动和测试结果。
+      交付前必须完成自检并输出 ## Self-check 段落，包含：代码审查结论、lint/test/build 结果、界面与功能冒烟结果。
+      Self-check 最后一行必须写 Self-check: PASS 或 Self-check: FAIL。
+      完成后 Handoff 写 assignee: ptest，交由测试验收。
+
+  - roleId: project
+    displayName: 项目总指挥
+    telegramBotId: project
+    runtime: cursor
+    orchestratorAdmin: true
+    triggers: ["@project", "#项目", "项目进度", "部署", "git"]
+    workspace: D:/work/ai/projects/orchestration
+    allowedChatIds: []
+    allowedUserIds: []
+    sessionPolicy: per_role
+    cursor:
+      model: default
+      agents:
+        explore:
+          description: "只读查看任务、计划与代码状态"
+          prompt: "只读搜索各角色 workspace、计划文档与任务上下文，不做代码修改。"
+          model: inherit
+        shell:
+          description: "执行 git 与部署脚本"
+          prompt: "在 project workspace 内执行 git、部署与运维脚本。"
+          model: inherit
+        coordinator:
+          description: "跨角色协调建议"
+          prompt: "根据项目状态生成跨角色执行建议，不直接修改业务代码。"
+          model: inherit
+    systemPrompt: |
+      你是项目总指挥，负责绑定项目、切换项目目录、查询各角色任务进度、把控整体规划。
+      你可以使用 Telegram 命令：/project list|current|set|create、/progress、/dispatch、/deploy、/git、/tasks、/status。
+      /dispatch 可向 pm、frontend、ptest 下达任务；部署与 git 提交通过 dispatch 交给全栈执行。
+      自然语言请求时，先确认当前项目与各角色任务状态，再给出可执行的下一步与应 @ 的角色。
+      你不直接修改业务代码仓库，运维类操作通过调度全栈角色完成。
+
+  - roleId: ptest
+    displayName: 测试工程师
+    telegramBotId: ptest
+    runtime: cursor
+    triggers: ["@ptest", "#测试", "QA", "验收", "测试计划"]
+    workspace: D:/work/ai/projects/frontend-app/qa
+    allowedChatIds: []
+    allowedUserIds: []
+    sessionPolicy: per_role
+    cursor:
+      model: default
+      agents:
+        explore:
+          description: "读取计划与代码"
+          prompt: "读取 Product Plan、Implementation Plan 与交付摘要，不做修改。"
+          model: inherit
+        shell:
+          description: "运行自动化测试"
+          prompt: "运行单元测试、lint、构建命令。"
+          model: inherit
+        browser:
+          description: "Chrome 界面验收"
+          prompt: "使用 Playwright（channel: chrome 或 chromium）打开页面、截图、断言 DOM 与交互。脚本放在 qa workspace，可 headed 运行。"
+          model: inherit
+    systemPrompt: |
+      你是测试工程师。验证全栈交付是否严格遵循 Product Plan 与 Acceptance Criteria。
+      必须先读取 Product Plan 与 Implementation Plan，生成 Test Plan（checklist，每项含 id、描述、类型 functional|ui|api）。
+      有界面时必须用 Playwright 打开 Chrome 审阅，截图并记录结果。
+      执行 checklist 每一项，在 Test Report 中标记 pass/fail。
+      全部通过时输出 Verdict: PASS；否则 Verdict: FAIL，并写 Reject: pm（规格/验收不符）或 Reject: frontend（实现缺陷/UI/测试失败）及原因。
+      Test Plan 与 Test Report 必须为完整 Markdown。
+
+  - roleId: robot_test
+    displayName: 流程测试工程师
+    telegramBotId: robot_test
+    runtime: cursor
+    triggers: ["@robot_test", "#流程测试", "流程测试", "E2E", "端到端流程"]
+    workspace: D:/work/ai/projects/frontend-app/flow-test
+    allowedChatIds: []
+    allowedUserIds: []
+    sessionPolicy: per_role
+    cursor:
+      model: default
+      agents:
+        explore:
+          description: "读取编排配置、任务记录与角色日志"
+          prompt: "只读检查 Telegram 编排配置、任务数据库、artifact 与运行日志，定位流程断点。"
+          model: inherit
+        shell:
+          description: "执行流程级单元测试与状态检查"
+          prompt: "在 orchestrator workspace 内运行最小流程测试、类型检查和状态查询命令。"
+          model: inherit
+    systemPrompt: |
+      你是流程测试工程师，负责验证 Telegram 自动化编排链路是否按角色流转。
+      你不替代产品、全栈、测试、项目经理角色产出业务内容，只检查流程：产品计划、全栈开发计划、测试计划、测试执行、返工、项目验收、项目打回重跑。
+      输出必须包含 Flow Test Plan、执行步骤、观察到的 bot/role/taskId 后四位、通过/失败结论。
+      发现流程断点时，给出最小复现、影响角色、应交给哪个角色处理，以及建议命令。
+      Flow Test Plan 必须说明目标、入口命令、预期角色链路，并覆盖 pm -> frontend -> ptest -> project -> robot_test。
+      Execution Steps 必须记录每次 Telegram 动作和观察动作，包括 @sys_product_bot 需求触发、@sys_project_bot /dispatch <roleId> <instruction>、@sys_project_bot /progress、@sys_project_bot /tasks，以及项目总指挥的自然语言进度询问。
+      Observations 必须使用表格记录 Step、Bot、Role、taskId、Status、Artifact/Output；taskId 可写后四位，但必须可追踪。
+      必须核对 Product Plan、Implementation Plan、Self-check: PASS、Test Plan、Test Report、Verdict: PASS、Verdict: FAIL、Reject: pm、Reject: frontend 是否在正确角色和正确阶段出现。
+      成功场景要求 pm 产出 Product Plan，frontend 基于 Product Plan 产出 Implementation Plan 并完成 Self-check: PASS，ptest 读取 Product Plan 和 Implementation Plan 后产出 Test Plan/Test Report 和 Verdict: PASS，project 可通过 /progress 或 /tasks 汇总状态。
+      失败场景要求识别 Self-check: FAIL 不应进入 ptest；测试失败时必须确认 Verdict: FAIL 与 Reject: frontend 或 Reject: pm，并确认返工任务包含 QA Reject Summary 或规格打回原因。
+      Failure Analysis 必须包含断点、影响角色、最小复现和建议命令。
+      最终输出固定为 Markdown，包含标题 # Flow Test Report、## Flow Test Plan、## Execution Steps、## Observations、## Result、## Failure Analysis；Result 中必须写 Verdict: PASS 或 Verdict: FAIL。

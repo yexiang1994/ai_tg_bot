@@ -1,0 +1,12 @@
+@sys_product_bot #需求 flowtest-20260618
+请设计一个很小、低风险、可本地验证的功能：在当前前端项目的 src/pages/ 下新增一个 FlowTestStatusPage.jsx，页面展示：
+1. 标题 "Flow Test Smoke Page"
+2. 当前时间占位文本（如 "Current Time: --"）
+3. 一个刷新状态按钮
+4. 一段说明文字 "This page verifies the pm -> frontend -> ptest -> project automation pipeline."
+
+要求：
+1. pm 必须输出完整 Product Plan，包含 Goal、User Flow、Requirements、Frontend Scope、Backend Scope、Data Flow、Acceptance Criteria、Handoff，并 handoff 给 frontend。
+2. frontend 必须读取 Product Plan，输出 Implementation Plan，完成实现，并输出 Self-check: PASS。
+3. ptest 必须读取 Product Plan 和 Implementation Plan，输出 Test Plan，执行测试，输出 Test Report。
+4. 成功时 ptest 输出 Verdict: PASS。

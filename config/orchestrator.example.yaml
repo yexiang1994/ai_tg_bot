@@ -1,0 +1,54 @@
+telegram:
+  defaultBotId: product
+  bots:
+    - botId: product
+      botTokenEnv: TELEGRAM_PRODUCT_BOT_TOKEN
+      roleIds: ["pm"]
+    - botId: frontend
+      botTokenEnv: TELEGRAM_FRONTEND_BOT_TOKEN
+      roleIds: ["frontend"]
+  ingress:
+    mode: polling
+  allowedChatIds: []
+  allowedUserIds: []
+
+storage:
+  sqlitePath: ./data/orchestrator.sqlite
+
+codex:
+  defaultModel: null
+  maxConcurrentWorkspaces: 2
+
+workflow:
+  defaultIntakeRole: pm
+  requireProductPlanForImplementation: true
+  allowDirectRoleExecutionWithFlag: "--direct"
+
+artifacts:
+  root: ./data/artifacts
+  productPlansDir: product-plans
+  implementationPlansDir: implementation-plans
+
+roles:
+  - roleId: pm
+    displayName: 产品经理
+    telegramBotId: product
+    triggers: ["@pm", "#需求", "PRD", "产品设计", "规划"]
+    workspace: D:/work/ai/product-plans
+    allowedChatIds: []
+    allowedUserIds: []
+    codexThreadPolicy: per_role
+    systemPrompt: |
+      你是产品经理。负责澄清需求、拆分用户故事、定义验收标准，并规划前后端边界。
+      你不直接写业务代码，除非任务只涉及文档。
+
+  - roleId: frontend
+    displayName: 前端工程师
+    telegramBotId: frontend
+    triggers: ["@frontend", "#前端", "UI", "页面"]
+    workspace: D:/work/ai/some-product
+    allowedChatIds: []
+    allowedUserIds: []
+    codexThreadPolicy: per_role
+    systemPrompt: |
+      你是前端工程师。只处理与你角色相关的需求，允许在绑定 workspace 内修改代码。

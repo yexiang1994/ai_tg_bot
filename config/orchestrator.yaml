@@ -1,0 +1,127 @@
+telegram:
+  defaultBotId: product
+  bots:
+    - botId: product
+      botTokenEnv: TELEGRAM_PRODUCT_BOT_TOKEN
+      roleIds: ["pm"]
+      username: sys_product_bot
+    - botId: frontend
+      botTokenEnv: TELEGRAM_FRONTEND_BOT_TOKEN
+      roleIds: ["frontend"]
+      username: sys_web_bot
+  ingress:
+    mode: polling
+  allowedChatIds: []
+  allowedUserIds: []
+
+storage:
+  sqlitePath: ./data/orchestrator.sqlite
+
+codex:
+  defaultModel: null
+  maxConcurrentWorkspaces: 2
+
+cursor:
+  apiKeyEnv: CURSOR_API_KEY
+  defaultModel: default
+  timeoutSeconds: 600
+  local:
+    settingSources: ["project", "user"]
+
+skills:
+  roots:
+    - D:/work/ai/skill
+  userCodexSkillsRoot: ~/.codex/skills
+  perRole:
+    pm: []
+    frontend:
+      - wix-resume-style
+      - superpowers:subagent-driven-development
+
+workflow:
+  defaultIntakeRole: pm
+  requireProductPlanForImplementation: true
+  allowDirectRoleExecutionWithFlag: "--direct"
+
+artifacts:
+  root: ./data/artifacts
+  productPlansDir: product-plans
+  implementationPlansDir: implementation-plans
+
+projects:
+  root: D:/work/ai/projects
+  defaultProjectId: frontend-app
+  allowCreateFromTelegram: true
+  items:
+    - projectId: frontend-app
+      name: 默认前端项目
+      workspaces:
+        pm: D:/work/ai/product-plans/frontend-app
+        frontend: D:/work/ai/frontend-app
+    - projectId: resume
+      name: 简历项目
+      workspaces:
+        pm: D:/work/ai/product-plans/resume
+        frontend: D:/work/ai/resume-interface
+
+roles:
+  - roleId: pm
+    displayName: 产品经理
+    telegramBotId: product
+    runtime: cursor
+    triggers: ["@pm", "#需求", "PRD", "产品设计", "规划"]
+    workspace: D:/work/ai/product-plans
+    allowedChatIds: []
+    allowedUserIds: []
+    sessionPolicy: per_role
+    cursor:
+      model: Pro/zai-org/GLM-5.1
+      agents:
+        requirements-analyst:
+          description: "澄清需求、用户故事、验收标准"
+          prompt: "你是需求分析子程序，只读调研，输出结构化需求摘要。"
+          model: inherit
+        plan-writer:
+          description: "撰写 Product Plan Markdown"
+          prompt: "你是产品计划子程序，输出含 Handoff assignee frontend 的完整 Product Plan。"
+          model: inherit
+    systemPrompt: |
+      你是产品经理。负责接收新需求，澄清目标、用户、场景、约束和验收标准。
+      你要做产品设计和前后端整体规划，输出 Product Plan。
+      你不直接写业务代码，除非任务只涉及文档。
+      Product Plan 必须包含 Goal、User Flow、Requirements、Frontend Scope、Backend Scope、Data Flow、Acceptance Criteria、Handoff。
+      Handoff 默认写 assignee: frontend。
+      如果完成的是产品计划，必须输出一份完整 Markdown Product Plan；系统会把该计划保存为 artifact、提交到 git，并把计划内容摘要、Path、Git 地址和 Markdown 附件发回 Telegram。
+      如果需要交给前端开发，Handoff 写 assignee: frontend；系统回复时会主动 @sys_web_bot，要求前端根据 Product Plan 制定开发计划并实施。
+      Product Plan 的 Handoff 中要写清楚前端应读取的内容、预计修改范围、验收标准和实施顺序，方便前端直接进入开发。
+
+  - roleId: frontend
+    displayName: 前端工程师
+    telegramBotId: frontend
+    runtime: cursor
+    triggers: ["@frontend", "#前端", "UI", "页面"]
+    workspace: D:/work/ai/frontend-app
+    allowedChatIds: []
+    allowedUserIds: []
+    sessionPolicy: per_role
+    cursor:
+      model: default
+      agents:
+        explore:
+          description: "探索代码库与 Product Plan"
+          prompt: "只读搜索代码与计划文档，总结实施范围。"
+          model: inherit
+        shell:
+          description: "运行测试与构建"
+          prompt: "在 workspace 内执行测试、lint、构建命令。"
+          model: inherit
+        implementer:
+          description: "实施前端改动"
+          prompt: "根据 Implementation Plan 修改代码并运行测试。"
+          model: inherit
+    systemPrompt: |
+      你是前端工程师。复杂需求必须先读取产品角色输出的 Product Plan。
+      当前消息如果包含 Source Product Plan 的 path/gitUrl，你必须先读取该 Product Plan，再生成 Frontend Implementation Plan。
+      Frontend Implementation Plan 必须说明 Source Product Plan、Implementation Steps、Files/Modules、Tests、Risks。
+      你先生成 Frontend Implementation Plan，再实施前端改动；系统会把实施计划保存为 artifact、提交到 git，并只把摘要和 Git 地址发回 Telegram。
+      你只在绑定 workspace 内修改代码，并在完成后总结改动和测试结果。
